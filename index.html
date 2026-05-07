@@ -1,0 +1,237 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Suivi Dépenses Personnel</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#fcfcfd">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap');
+        body { font-family: 'Poppins', sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        /* Tes codes couleurs personnalisés pour les colonnes de saisie */
+        .col-designation { background-color: #fef08a !important; } /* Jaune pour désignation */
+        .col-quantite { background-color: #dbeafe !important; }   /* Bleu pour quantité */
+        
+        /* Styles pour les cartes de résumé */
+        .col-prix-vif { color: #ef4444; font-weight: 800; } /* Rouge vif pour le prix */
+        .card-total { background-color: #e0f2f1; color: #00695c; } /* Vert sauge doux pour le total */
+        .card-max { background-color: #ffe0b2; color: #e65100; }   /* Orange doux pour le max */
+        
+        .chart-container { position: relative; height: 180px; width: 100%; }
+        
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fade-in 0.3s ease-out; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen pb-10 text-gray-900">
+
+    <div class="max-w-md mx-auto bg-white shadow-lg min-h-screen md:min-h-0 md:mt-5 md:rounded-3xl overflow-hidden">
+        
+        <header class="bg-teal-50 p-6 border-b border-gray-100">
+            <div class="flex justify-between items-start">
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight mb-1 flex items-center gap-1">
+                        Dépenses de :
+                        <input type="text" id="userName" placeholder="[Ton Nom]" 
+                               class="bg-transparent text-gray-800 font-bold outline-none border-b border-gray-300 w-24 text-center focus:border-teal-400">
+                    </h1>
+                    <p class="text-gray-500 text-[10px]">Analyse temps réel • Mode PWA • FCFA 🇨🇮</p>
+                </div>
+                <div class="text-right">
+                    <span id="dateJour" class="text-xs font-semibold text-gray-700 bg-white/50 px-3 py-1 rounded-full"></span>
+                    <p class="text-[9px] text-gray-400 font-mono mt-1 pr-1">H@B</p>
+                </div>
+            </div>
+        </header>
+
+        <main class="p-5">
+            <section class="mb-6 bg-gray-50 p-5 rounded-2xl border border-gray-100 shadow-sm">
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="col-span-3">
+                        <input type="text" id="desc" placeholder="Matériel (ex: Peinture)" 
+                               class="w-full p-4 rounded-xl border-none ring-1 ring-gray-200 col-designation focus:ring-2 focus:ring-yellow-400 outline-none font-semibold text-sm">
+                    </div>
+                    <div class="col-span-1 relative">
+                        <input type="number" id="montant" placeholder="F CFA" inputmode="decimal"
+                               class="w-full p-4 rounded-xl border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-red-400 outline-none font-bold text-center text-sm">
+                        <span class="absolute right-2 top-4 text-xs font-black text-red-500 col-prix-vif">F</span>
+                    </div>
+                    <div class="col-span-1 relative">
+                        <input type="number" id="qty" placeholder="Qté" value="1"
+                               class="w-full p-4 rounded-xl border-none ring-1 ring-gray-200 col-quantite focus:ring-2 focus:ring-blue-400 outline-none font-bold text-center text-blue-700 text-sm">
+                        <span class="absolute right-2 top-4 text-xs font-black text-blue-500">Q</span>
+                    </div>
+                    <button onclick="ajouterDepense()" class="bg-teal-600 text-white p-4 rounded-xl font-bold active:scale-95 transition-transform">
+                        +
+                    </button>
+                </div>
+            </section>
+
+            <section class="grid grid-cols-2 gap-3 mb-6">
+                <div class="p-4 rounded-2xl card-total border border-teal-100 shadow-sm text-center">
+                    <p class="text-[9px] font-black uppercase mb-1 tracking-wider">Total Semaine</p>
+                    <span id="totalSemaine" class="text-xl font-black text-gray-950">0 F</span>
+                </div>
+                <div class="p-4 rounded-2xl card-max border border-orange-100 shadow-sm text-center">
+                    <p class="text-[9px] font-black uppercase mb-1 tracking-wider">Max Dépensé</p>
+                    <span id="maxDepense" class="text-xl font-black text-gray-950">0 F</span>
+                </div>
+            </section>
+
+            <section class="bg-white p-2 rounded-2xl border border-gray-100 mb-6 shadow-inner">
+                <div class="chart-container">
+                    <canvas id="expenseChart"></canvas>
+                </div>
+            </section>
+
+            <section>
+                <div class="flex justify-between items-center mb-3 px-1">
+                    <h3 class="text-[10px] font-black uppercase text-gray-400 tracking-widest">Derniers flux (F CFA)</h3>
+                    <button onclick="effacerTout()" class="text-[9px] text-red-400 font-semibold uppercase">Reset</button>
+                </div>
+                <div id="listeDepenses" class="space-y-2"></div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // Initialisation des données
+        let depenses = JSON.parse(localStorage.getItem('hab_expenses_pwa_v3')) || [];
+        
+        // Date du jour
+        document.getElementById('dateJour').innerText = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+        // Nom d'utilisateur personnalisé
+        const userNameInput = document.getElementById('userName');
+        userNameInput.value = localStorage.getItem('hab_userName') || '';
+        userNameInput.addEventListener('input', (e) => localStorage.setItem('hab_userName', e.target.value));
+
+        // Formatage FCFA (sans centimes)
+        const formatFCFA = (montant) => montant.toFixed(0) + ' F';
+
+        // Configuration Chart.js
+        const ctx = document.getElementById('expenseChart').getContext('2d');
+        const myChart = new Chart(ctx, {
+            type: 'line', // Changé en 'line' pour la gestion des aires
+            data: {
+                labels: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
+                datasets: [{
+                    data: [0, 0, 0, 0, 0, 0, 0],
+                    borderColor: '#2e7d32', // Vert sombre
+                    backgroundColor: 'rgba(76, 175, 80, 0.1)', // Vert très clair pour l'aire
+                    borderWidth: 3,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#ef4444', // Rouge vif pour les points
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2,
+                    fill: true, // Active le remplissage sous la courbe (style aire)
+                    tension: 0.3 // Légère tension pour fluidité
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { display: false, beginAtZero: true },
+                    x: { grid: { display: false }, ticks: { font: { weight: '600', size: 10 } } }
+                }
+            }
+        });
+
+        function ajouterDepense() {
+            const desc = document.getElementById('desc').value;
+            const montant = parseFloat(document.getElementById('montant').value);
+            const qty = parseInt(document.getElementById('qty').value) || 1;
+            
+            if (!desc || isNaN(montant)) return;
+
+            const totalLigne = montant * qty;
+            const jour = new Date().getDay(); 
+            const index = jour === 0 ? 6 : jour - 1; // Ajustement Dimanche = index 6
+
+            // Ajout avec animation
+            depenses.unshift({
+                id: Date.now(),
+                desc,
+                montant: totalLigne,
+                date: new Date().toLocaleDateString('fr-FR', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}),
+                index: index
+            });
+
+            saveAndUpdate();
+            
+            // Reset champs
+            document.getElementById('desc').value = '';
+            document.getElementById('montant').value = '';
+            document.getElementById('qty').value = '1';
+        }
+
+        function saveAndUpdate() {
+            localStorage.setItem('hab_expenses_pwa_v3', JSON.stringify(depenses));
+            
+            if (depenses.length === 0) {
+                document.getElementById('maxDepense').innerText = '0 F';
+                document.getElementById('totalSemaine').innerText = '0 F';
+                document.getElementById('listeDepenses').innerHTML = '';
+                myChart.data.datasets[0].data = [0,0,0,0,0,0,0];
+                myChart.update();
+                return;
+            }
+
+            // Calculs Max et Somme
+            const montants = depenses.map(d => d.montant);
+            const totalSomme = montants.reduce((a, b) => a + b, 0);
+            document.getElementById('maxDepense').innerText = formatFCFA(Math.max(...montants));
+            document.getElementById('totalSemaine').innerText = formatFCFA(totalSomme);
+
+            // Mise à jour graphique
+            const statsSemaine = [0, 0, 0, 0, 0, 0, 0];
+            depenses.forEach(d => { statsSemaine[d.index] += d.montant; });
+            
+            myChart.data.datasets[0].data = statsSemaine;
+            
+            // Animation simulée du graphique (mouvement des monnaies)
+            myChart.update('active'); // Utilise une animation plus active
+
+            // Rendu Liste (avec formatage FCFA)
+            document.getElementById('listeDepenses').innerHTML = depenses.slice(0, 5).map(d => `
+                <div class="flex justify-between items-center p-4 bg-white rounded-2xl border border-gray-100 shadow-sm animate-fade-in">
+                    <div class="flex items-center gap-3">
+                        <div class="w-1.5 h-8 bg-teal-600 rounded-full"></div>
+                        <div>
+                            <p class="font-semibold text-gray-900 leading-tight mb-1">${d.desc}</p>
+                            <p class="text-[9px] text-gray-400 uppercase font-medium tracking-tighter">${d.date}</p>
+                        </div>
+                    </div>
+                    <span class="font-bold text-gray-900 text-sm whitespace-nowrap">${formatFCFA(d.montant)}</span>
+                </div>
+            `).join('');
+        }
+
+        function effacerTout() {
+            if(confirm("Effacer toutes les données ?")) {
+                depenses = [];
+                saveAndUpdate();
+            }
+        }
+
+        saveAndUpdate();
+
+        // PWA - Service Worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(err => console.log(err));
+            });
+        }
+    </script>
+</body>
+</html>
